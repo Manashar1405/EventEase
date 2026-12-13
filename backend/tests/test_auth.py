@@ -189,15 +189,15 @@ def test_create_local_admin_account_and_login(
     admin = create_admin_user(
         db_session,
         name="Local Admin",
-        email="Admin@EventEase.local",
+        email="Admin@EventEase.com",
         password="AdminSecretPassword123!",
     )
     assert admin.role == UserRole.ADMIN
-    assert admin.email == "admin@eventease.local"
+    assert admin.email == "admin@eventease.com"
 
     login_res = client.post(
         "/api/auth/login",
-        json={"email": "admin@eventease.local", "password": "AdminSecretPassword123!"},
+        json={"email": "admin@eventease.com", "password": "AdminSecretPassword123!"},
     )
     assert login_res.status_code == 200
     assert login_res.json()["user"]["role"] == "admin"
