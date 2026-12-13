@@ -1,30 +1,11 @@
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import Annotated
 
-from pydantic import (
-    AfterValidator,
-    BaseModel,
-    BeforeValidator,
-    ConfigDict,
-    Field,
-    field_validator,
-)
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
 from app.utils.money import parse_money_amount
-
-
-def _strip_non_empty(value: str) -> str:
-    stripped = value.strip()
-    if not stripped:
-        raise ValueError("Value must not be empty")
-    return stripped
-
-
-def _require_strict_int(value: Any) -> int:
-    if type(value) is not int:
-        raise ValueError("Value must be an integer")
-    return value
+from app.utils.validators import NonEmptyStr, StrictNonNegativeInt, StrictPositiveInt
 
 
 def _normalize_utc_future_datetime(value: datetime) -> datetime:
@@ -34,13 +15,10 @@ def _normalize_utc_future_datetime(value: datetime) -> datetime:
     return dt
 
 
-NonEmptyStr = Annotated[str, AfterValidator(_strip_non_empty)]
 PositivePrice = Annotated[
     Decimal,
     BeforeValidator(lambda v: parse_money_amount(v, allow_zero=False)),
 ]
-StrictNonNegativeInt = Annotated[int, BeforeValidator(_require_strict_int), Field(ge=0)]
-StrictPositiveInt = Annotated[int, BeforeValidator(_require_strict_int), Field(ge=1)]
 
 
 class EventCreateRequest(BaseModel):
