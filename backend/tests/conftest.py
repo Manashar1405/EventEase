@@ -9,6 +9,9 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.database import Base, get_db
 from app.main import app
+from app.models.user import User
+from app.schemas.auth import UserRegisterRequest
+from app.services.auth_service import build_token_response, create_admin_user, register_user
 
 
 @pytest.fixture()
@@ -66,3 +69,37 @@ def client(db_session_factory) -> Generator[TestClient, None, None]:
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def regular_user(db_session: Session) -> User:
+    return register_user(
+        db_session,
+        UserRegisterRequest(
+            name="Regular User",
+            email="user@example.com",
+            password="UserPassword123!",
+        ),
+    )
+
+
+@pytest.fixture()
+def admin_user(db_session: Session) -> User:
+    return create_admin_user(
+        db_session,
+        name="Admin User",
+        email="admin@example.com",
+        password="AdminPassword123!",
+    )
+
+
+@pytest.fixture()
+def user_headers(regular_user: User) -> dict[str, str]:
+    token = build_token_response(regular_user).access_token
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture()
+def admin_headers(admin_user: User) -> dict[str, str]:
+    token = build_token_response(admin_user).access_token
+    return {"Authorization": f"Bearer {token}"}
