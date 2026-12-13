@@ -3,13 +3,14 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.models.user import UserRole
+from app.utils.validators import NormalizedEmail
 
 
 class UserRegisterRequest(BaseModel):
     """Payload for public user registration."""
 
     name: str = Field(..., min_length=1, max_length=120)
-    email: EmailStr
+    email: NormalizedEmail
     password: str = Field(..., min_length=8, max_length=128)
 
     @field_validator("name")
@@ -20,22 +21,12 @@ class UserRegisterRequest(BaseModel):
             raise ValueError("Name must not be empty")
         return stripped
 
-    @field_validator("email")
-    @classmethod
-    def normalize_email(cls, value: EmailStr) -> str:
-        return str(value).strip().lower()
-
 
 class UserLoginRequest(BaseModel):
     """Payload for user login."""
 
-    email: EmailStr
+    email: NormalizedEmail
     password: str = Field(..., min_length=1, max_length=128)
-
-    @field_validator("email")
-    @classmethod
-    def normalize_email(cls, value: EmailStr) -> str:
-        return str(value).strip().lower()
 
 
 class UserResponse(BaseModel):

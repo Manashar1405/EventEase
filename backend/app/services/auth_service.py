@@ -1,4 +1,5 @@
 from fastapi import HTTPException, status
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -6,15 +7,12 @@ from sqlalchemy.orm import Session
 from app.models.user import User, UserRole
 from app.schemas.auth import TokenResponse, UserRegisterRequest, UserResponse
 from app.utils.security import create_access_token, hash_password, verify_password
-
-
-def _normalize_email(email: str) -> str:
-    return email.strip().lower()
+from app.utils.validators import normalize_email, validate_and_normalize_email
 
 
 def register_user(db: Session, payload: UserRegisterRequest) -> User:
     """Register a standard user account; public registration can never grant admin."""
-    normalized_email = _normalize_email(str(payload.email))
+    normalized_email = normalize_email(str(payload.email))
     existing = db.scalar(select(User).where(User.email == normalized_email))
     if existing is not None:
         raise HTTPException(
@@ -43,7 +41,7 @@ def register_user(db: Session, payload: UserRegisterRequest) -> User:
 
 def authenticate_user(db: Session, email: str, password: str) -> User:
     """Validate email and password and return the matching user."""
-    normalized_email = _normalize_email(email)
+    normalized_email = normalize_email(email)
     user = db.scalar(select(User).where(User.email == normalized_email))
     if user is None or not verify_password(password, user.hashed_password):
         raise HTTPException(
@@ -76,7 +74,10 @@ def create_admin_user(db: Session, name: str, email: str, password: str) -> User
     if len(password) < 8:
         raise ValueError("Admin password must be at least 8 characters long")
 
-    normalized_email = _normalize_email(email)
+    try:
+        normalized_email = validate_and_normalize_email(email)
+    except ValidationError as exc:
+        raise ValueError("Invalid admin email address") from exc
     existing = db.scalar(select(User).where(User.email == normalized_email))
     if existing is not None:
         raise ValueError(f"User with email '{normalized_email}' already exists")
