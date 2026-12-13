@@ -6,6 +6,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.models.booking import Booking
 from app.models.event import Event
 from app.schemas.event import EventCreateRequest, EventUpdateRequest
 from app.utils.money import decimal_to_cents
@@ -186,10 +187,25 @@ def update_event(db: Session, event_id: int, payload: EventUpdateRequest) -> Eve
 
 
 def delete_event(db: Session, event_id: int) -> None:
-    """Delete an event if it exists."""
+    """Delete an event if it has no bookings; preserve booking history otherwise."""
     event = get_event_or_404(db, event_id)
-    db.delete(event)
-    db.commit()
+    has_bookings = db.scalar(
+        select(Booking.id).where(Booking.event_id == event_id).limit(1)
+    )
+    if has_bookings is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot delete event with existing bookings; booking history must be preserved",
+        )
+    try:
+        db.delete(event)
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot delete event with existing bookings; booking history must be preserved",
+        ) from exc
 
 
 def add_seats(db: Session, event_id: int, seats: int) -> Event:
