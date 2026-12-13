@@ -4,10 +4,10 @@ import tempfile
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.database import Base, get_db
+from app.database import Base, configure_sqlite_engine, get_db
 from app.main import app
 from app.models.user import User
 from app.schemas.auth import UserRegisterRequest
@@ -26,14 +26,7 @@ def test_engine(test_db_path: Path):
         f"sqlite:///{test_db_path}",
         connect_args={"check_same_thread": False, "timeout": 15},
     )
-
-    @event.listens_for(engine, "connect")
-    def _set_sqlite_pragma(dbapi_connection, _connection_record) -> None:
-        cursor = dbapi_connection.cursor()
-        cursor.execute("PRAGMA foreign_keys=ON")
-        cursor.execute("PRAGMA journal_mode=WAL")
-        cursor.execute("PRAGMA busy_timeout=5000")
-        cursor.close()
+    configure_sqlite_engine(engine)
 
     Base.metadata.create_all(bind=engine)
     try:

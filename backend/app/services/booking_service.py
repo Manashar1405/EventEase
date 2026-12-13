@@ -1,3 +1,5 @@
+from collections.abc import Generator
+from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from fastapi import HTTPException, status
@@ -8,13 +10,21 @@ from app.models.booking import Booking, BookingStatus
 from app.models.event import Event
 
 
-def _begin_immediate_if_sqlite(db: Session) -> None:
-    """Acquire an immediate write lock on SQLite to prevent read-to-write deadlocks."""
+@contextmanager
+def _atomic_write_transaction(db: Session) -> Generator[None, None, None]:
+    """Ensure SQLite acquires an immediate write lock and rolls back on any error."""
     bind = db.get_bind()
     if bind is not None and bind.dialect.name == "sqlite":
         if db.in_transaction():
             db.rollback()
         db.execute(text("BEGIN IMMEDIATE"))
+
+    try:
+        yield
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
 
 
 def book_event_tickets(
@@ -26,19 +36,16 @@ def book_event_tickets(
 ) -> Booking:
     """Atomically reserve seats and create a confirmed booking."""
     now = datetime.now(timezone.utc)
-    _begin_immediate_if_sqlite(db)
 
-    try:
+    with _atomic_write_transaction(db):
         event = db.get(Event, event_id)
         if event is None:
-            db.rollback()
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Event with id {event_id} not found",
             )
 
         if event.event_datetime <= now:
-            db.rollback()
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Cannot book tickets for a past or already started event",
@@ -57,28 +64,20 @@ def book_event_tickets(
             )
         )
         if seat_update.rowcount == 0:
-            db.rollback()
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Not enough seats available for this event",
             )
 
-        total_price_cents = event.ticket_price_cents * tickets
         booking = Booking(
             user_id=user_id,
             event_id=event_id,
             tickets=tickets,
-            total_price_cents=total_price_cents,
+            total_price_cents=event.ticket_price_cents * tickets,
             status=BookingStatus.CONFIRMED,
             booked_at=now,
         )
         db.add(booking)
-        db.commit()
-    except HTTPException:
-        raise
-    except Exception:
-        db.rollback()
-        raise
 
     db.refresh(booking)
     return booking
@@ -97,26 +96,22 @@ def list_user_bookings(db: Session, *, user_id: int) -> list[Booking]:
 def cancel_booking(db: Session, *, user_id: int, booking_id: int) -> Booking:
     """Atomically cancel a booking before the event starts and restore seats."""
     now = datetime.now(timezone.utc)
-    _begin_immediate_if_sqlite(db)
 
-    try:
+    with _atomic_write_transaction(db):
         booking = db.get(Booking, booking_id)
         if booking is None:
-            db.rollback()
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Booking with id {booking_id} not found",
             )
 
         if booking.user_id != user_id:
-            db.rollback()
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only the booking owner can cancel this booking",
             )
 
         if booking.status == BookingStatus.CANCELLED:
-            db.rollback()
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Booking is already cancelled",
@@ -124,7 +119,6 @@ def cancel_booking(db: Session, *, user_id: int, booking_id: int) -> Booking:
 
         event = db.get(Event, booking.event_id)
         if event is None or event.event_datetime <= now:
-            db.rollback()
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Cannot cancel a booking after the event has started",
@@ -143,7 +137,6 @@ def cancel_booking(db: Session, *, user_id: int, booking_id: int) -> Booking:
             )
         )
         if cancel_update.rowcount == 0:
-            db.rollback()
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Booking is already cancelled",
@@ -157,12 +150,6 @@ def cancel_booking(db: Session, *, user_id: int, booking_id: int) -> Booking:
                 updated_at=now,
             )
         )
-        db.commit()
-    except HTTPException:
-        raise
-    except Exception:
-        db.rollback()
-        raise
 
     db.expire_all()
     refreshed = db.get(Booking, booking_id)

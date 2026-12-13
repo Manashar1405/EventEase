@@ -32,6 +32,18 @@ class Base(DeclarativeBase):
     """Base class for all SQLAlchemy ORM models."""
 
 
+def configure_sqlite_engine(target_engine) -> None:
+    """Attach SQLite pragmas for foreign keys, WAL mode, and write busy timeout."""
+
+    @event.listens_for(target_engine, "connect")
+    def _set_sqlite_pragmas(dbapi_connection, _connection_record) -> None:
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.execute("PRAGMA busy_timeout=5000")
+        cursor.close()
+
+
 def _create_app_engine():
     settings = get_settings()
     connect_args = (
@@ -42,13 +54,7 @@ def _create_app_engine():
     app_engine = create_engine(settings.DATABASE_URL, connect_args=connect_args)
 
     if settings.DATABASE_URL.startswith("sqlite"):
-        @event.listens_for(app_engine, "connect")
-        def _set_sqlite_pragmas(dbapi_connection, _connection_record) -> None:
-            cursor = dbapi_connection.cursor()
-            cursor.execute("PRAGMA foreign_keys=ON")
-            cursor.execute("PRAGMA journal_mode=WAL")
-            cursor.execute("PRAGMA busy_timeout=5000")
-            cursor.close()
+        configure_sqlite_engine(app_engine)
 
     return app_engine
 
