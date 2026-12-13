@@ -12,7 +12,7 @@
 - **Failed:** 0
 - **Skipped:** 0
 - **Warnings:** 1 (`StarletteDeprecationWarning: Using httpx with starlette.testclient is deprecated; install httpx2 instead.`)
-- **Duration:** 21.89s
+- **Duration:** 18.99s
 
 ## Test Results by Module
 

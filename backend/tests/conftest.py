@@ -51,7 +51,9 @@ def db_session(db_session_factory) -> Generator[Session, None, None]:
 
 
 @pytest.fixture()
-def client(db_session_factory) -> Generator[TestClient, None, None]:
+def client(db_session_factory, monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient, None, None]:
+    monkeypatch.setattr("app.main.init_db", lambda: None)
+
     def _override_get_db() -> Generator[Session, None, None]:
         session = db_session_factory()
         try:

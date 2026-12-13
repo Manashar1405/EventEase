@@ -12,7 +12,12 @@ htmlcov/
 
 # SQLite databases
 *.db
+*.db-wal
+*.db-shm
+*.db-journal
 *.sqlite
+*.sqlite-wal
+*.sqlite-shm
 *.sqlite3
 
 # Environment variables
